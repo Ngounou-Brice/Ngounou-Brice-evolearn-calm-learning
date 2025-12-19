@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BookOpen, Mail, Lock, User, ArrowRight, GraduationCap, Users, Shield } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 
 type UserRole = "student" | "teacher" | "admin";
 
@@ -30,28 +31,113 @@ const Auth = () => {
     { id: "admin" as UserRole, label: "Admin", icon: Shield, description: "Oversee the platform" },
   ];
 
+  // Redirect if already authenticated
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        if (session?.user) {
+          // Get user role and redirect
+          setTimeout(async () => {
+            const { data: roleData } = await supabase
+              .from('user_roles')
+              .select('role')
+              .eq('user_id', session.user.id)
+              .single();
+            
+            const role = roleData?.role || 'student';
+            const dashboardRoutes: Record<string, string> = {
+              student: "/student",
+              teacher: "/teacher",
+              admin: "/admin",
+            };
+            navigate(dashboardRoutes[role] || "/student");
+          }, 0);
+        }
+      }
+    );
+
+    // Check existing session
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (session?.user) {
+        const { data: roleData } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', session.user.id)
+          .single();
+        
+        const role = roleData?.role || 'student';
+        const dashboardRoutes: Record<string, string> = {
+          student: "/student",
+          teacher: "/teacher",
+          admin: "/admin",
+        };
+        navigate(dashboardRoutes[role] || "/student");
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [navigate]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
-    // Simulate authentication
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      if (isLogin) {
+        // Sign in
+        const { error } = await supabase.auth.signInWithPassword({
+          email: formData.email,
+          password: formData.password,
+        });
+
+        if (error) {
+          if (error.message.includes("Invalid login credentials")) {
+            throw new Error("Invalid email or password. Please try again.");
+          }
+          throw error;
+        }
+
+        toast({
+          title: "Welcome back!",
+          description: "Your learning space is ready.",
+        });
+      } else {
+        // Sign up
+        const redirectUrl = `${window.location.origin}/`;
+        
+        const { error } = await supabase.auth.signUp({
+          email: formData.email,
+          password: formData.password,
+          options: {
+            emailRedirectTo: redirectUrl,
+            data: {
+              full_name: formData.name,
+              role: selectedRole,
+            },
+          },
+        });
+
+        if (error) {
+          if (error.message.includes("already registered")) {
+            throw new Error("This email is already registered. Please sign in instead.");
+          }
+          throw error;
+        }
+
+        toast({
+          title: "Account created successfully!",
+          description: "You can now start your learning journey.",
+        });
+      }
+    } catch (error: any) {
       toast({
-        title: isLogin ? "Welcome back!" : "Account created successfully",
-        description: isLogin 
-          ? "Your learning space is ready." 
-          : "You can now start your learning journey.",
+        title: "Authentication failed",
+        description: error.message || "An unexpected error occurred. Please try again.",
+        variant: "destructive",
       });
-      
-      // Navigate based on role
-      const dashboardRoutes = {
-        student: "/student",
-        teacher: "/teacher",
-        admin: "/admin",
-      };
-      navigate(dashboardRoutes[selectedRole]);
-    }, 1500);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -186,6 +272,7 @@ const Auth = () => {
                       value={formData.password}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                       required
+                      minLength={6}
                     />
                   </div>
                 </div>

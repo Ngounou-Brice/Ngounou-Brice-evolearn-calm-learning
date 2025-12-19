@@ -4,6 +4,7 @@ import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { BookOpen, Clock, Trophy, ArrowRight, Play, CheckCircle2 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useRequireAuth } from "@/hooks/useAuth";
 
 const courses = [
   {
@@ -45,11 +46,25 @@ const upcomingAssignments = [
 ];
 
 const StudentDashboard = () => {
+  const { user, signOut, isLoading } = useRequireAuth('student');
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
+
+  const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student';
+
   return (
     <DashboardLayout 
       role="student" 
-      title="Welcome back, Jordan"
+      title={`Welcome back, ${userName.split(' ')[0]}`}
       subtitle="Your learning space is ready"
+      userName={userName}
+      onSignOut={signOut}
     >
       {/* Stats Overview */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">

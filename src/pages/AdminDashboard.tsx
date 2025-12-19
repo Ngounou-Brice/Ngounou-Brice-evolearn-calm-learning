@@ -16,6 +16,7 @@ import {
   Shield
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useRequireAuth } from "@/hooks/useAuth";
 
 const stats = [
   { label: "Total Users", value: "2,847", change: "+12%", icon: Users, color: "bg-primary/10 text-primary" },
@@ -38,11 +39,25 @@ const recentUsers = [
 ];
 
 const AdminDashboard = () => {
+  const { user, signOut, isLoading } = useRequireAuth('admin');
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
+
+  const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Admin';
+
   return (
     <DashboardLayout 
       role="admin" 
       title="Admin Dashboard"
       subtitle="Platform overview and management"
+      userName={userName}
+      onSignOut={signOut}
     >
       {/* Stats Overview */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">

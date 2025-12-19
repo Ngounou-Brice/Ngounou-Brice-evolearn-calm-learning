@@ -1,9 +1,16 @@
 import { ReactNode } from "react";
 import { DashboardSidebar } from "./DashboardSidebar";
-import { Bell, Search } from "lucide-react";
+import { Bell, Search, LogOut } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 type UserRole = "student" | "teacher" | "admin";
 
@@ -12,9 +19,13 @@ interface DashboardLayoutProps {
   role: UserRole;
   title: string;
   subtitle?: string;
+  userName?: string;
+  onSignOut?: () => void;
 }
 
-export const DashboardLayout = ({ children, role, title, subtitle }: DashboardLayoutProps) => {
+export const DashboardLayout = ({ children, role, title, subtitle, userName = "User", onSignOut }: DashboardLayoutProps) => {
+  const initials = userName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'U';
+  
   return (
     <div className="flex min-h-screen bg-background">
       <DashboardSidebar role={role} />
@@ -43,11 +54,28 @@ export const DashboardLayout = ({ children, role, title, subtitle }: DashboardLa
               <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-accent" />
             </Button>
             
-            <Avatar className="w-9 h-9 border-2 border-border">
-              <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                JD
-              </AvatarFallback>
-            </Avatar>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="relative h-9 w-9 rounded-full">
+                  <Avatar className="w-9 h-9 border-2 border-border">
+                    <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
+                      {initials}
+                    </AvatarFallback>
+                  </Avatar>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <div className="px-2 py-1.5">
+                  <p className="text-sm font-medium">{userName}</p>
+                  <p className="text-xs text-muted-foreground capitalize">{role}</p>
+                </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onSignOut} className="text-destructive focus:text-destructive">
+                  <LogOut className="w-4 h-4 mr-2" />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 

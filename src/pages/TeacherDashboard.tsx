@@ -14,6 +14,7 @@ import {
   CheckCircle2
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useRequireAuth } from "@/hooks/useAuth";
 
 const courses = [
   {
@@ -53,11 +54,25 @@ const recentSubmissions = [
 ];
 
 const TeacherDashboard = () => {
+  const { user, signOut, isLoading } = useRequireAuth('teacher');
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
+
+  const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Teacher';
+
   return (
     <DashboardLayout 
       role="teacher" 
-      title="Good morning, Dr. Chen"
+      title={`Good morning, ${userName.split(' ')[0]}`}
       subtitle="Here's what's happening with your courses"
+      userName={userName}
+      onSignOut={signOut}
     >
       {/* Stats Overview */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
