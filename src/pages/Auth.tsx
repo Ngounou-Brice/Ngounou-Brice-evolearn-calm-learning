@@ -4,18 +4,27 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Mail, Lock, User, ArrowRight, GraduationCap, Users, Shield } from "lucide-react";
+import { BookOpen, Mail, Lock, User, ArrowRight, GraduationCap, Users, Shield, ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 
 type UserRole = "student" | "teacher" | "admin";
+type AuthMode = "login" | "signup" | "forgot-password" | "reset-password";
 
 const Auth = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { toast } = useToast();
   
-  const [isLogin, setIsLogin] = useState(searchParams.get("mode") !== "signup");
+  // Determine initial mode from URL params
+  const getInitialMode = (): AuthMode => {
+    const mode = searchParams.get("mode");
+    if (mode === "signup") return "signup";
+    if (mode === "forgot-password") return "forgot-password";
+    return "login";
+  };
+  
+  const [authMode, setAuthMode] = useState<AuthMode>(getInitialMode());
   const [selectedRole, setSelectedRole] = useState<UserRole>("student");
   const [isLoading, setIsLoading] = useState(false);
   
@@ -23,6 +32,7 @@ const Auth = () => {
     name: "",
     email: "",
     password: "",
+    confirmPassword: "",
   });
 
   const roles = [
@@ -31,8 +41,21 @@ const Auth = () => {
     { id: "admin" as UserRole, label: "Admin", icon: Shield, description: "Oversee the platform" },
   ];
 
-  // Redirect if already authenticated
+  // Check for password reset token in URL (from email link)
   useEffect(() => {
+    const hashParams = new URLSearchParams(window.location.hash.substring(1));
+    const type = hashParams.get("type");
+    const accessToken = hashParams.get("access_token");
+    
+    if (type === "recovery" && accessToken) {
+      setAuthMode("reset-password");
+    }
+  }, []);
+
+  // Redirect if already authenticated (but not in reset-password mode)
+  useEffect(() => {
+    if (authMode === "reset-password") return;
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
         if (session?.user) {
@@ -76,14 +99,94 @@ const Auth = () => {
     });
 
     return () => subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, authMode]);
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+
+    try {
+      const redirectUrl = `${window.location.origin}/auth`;
+      
+      const { error } = await supabase.auth.resetPasswordForEmail(formData.email, {
+        redirectTo: redirectUrl,
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: "Reset link sent!",
+        description: "Check your email for the password reset link.",
+      });
+      
+    } catch (error: any) {
+      toast({
+        title: "Failed to send reset link",
+        description: error.message || "An unexpected error occurred.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (formData.password !== formData.confirmPassword) {
+      toast({
+        title: "Passwords don't match",
+        description: "Please make sure both passwords are the same.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (formData.password.length < 6) {
+      toast({
+        title: "Password too short",
+        description: "Password must be at least 6 characters.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: formData.password,
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: "Password updated!",
+        description: "Your password has been reset successfully.",
+      });
+      
+      // Sign out and redirect to login
+      await supabase.auth.signOut();
+      setAuthMode("login");
+      setFormData({ name: "", email: "", password: "", confirmPassword: "" });
+      
+    } catch (error: any) {
+      toast({
+        title: "Failed to reset password",
+        description: error.message || "An unexpected error occurred.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     try {
-      if (isLogin) {
+      if (authMode === "login") {
         // Sign in
         const { error } = await supabase.auth.signInWithPassword({
           email: formData.email,
@@ -101,7 +204,7 @@ const Auth = () => {
           title: "Welcome back!",
           description: "Your learning space is ready.",
         });
-      } else {
+      } else if (authMode === "signup") {
         // Sign up
         const redirectUrl = `${window.location.origin}/`;
         
@@ -137,6 +240,24 @@ const Auth = () => {
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const getTitle = () => {
+    switch (authMode) {
+      case "signup": return "Create an account";
+      case "forgot-password": return "Reset your password";
+      case "reset-password": return "Set new password";
+      default: return "Welcome back";
+    }
+  };
+
+  const getDescription = () => {
+    switch (authMode) {
+      case "signup": return "Start your learning journey today";
+      case "forgot-password": return "Enter your email and we'll send you a reset link";
+      case "reset-password": return "Enter your new password below";
+      default: return "Enter your credentials to access your learning space";
     }
   };
 
@@ -181,131 +302,243 @@ const Auth = () => {
 
           <Card variant="elevated" className="border-0 shadow-soft-lg">
             <CardHeader className="space-y-1 pb-4">
-              <CardTitle className="text-2xl">
-                {isLogin ? "Welcome back" : "Create an account"}
-              </CardTitle>
-              <CardDescription>
-                {isLogin 
-                  ? "Enter your credentials to access your learning space" 
-                  : "Start your learning journey today"}
-              </CardDescription>
+              <CardTitle className="text-2xl">{getTitle()}</CardTitle>
+              <CardDescription>{getDescription()}</CardDescription>
             </CardHeader>
             
             <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-6">
-                {/* Role Selection - Only for signup */}
-                {!isLogin && (
-                  <div className="space-y-3">
-                    <Label>I am a...</Label>
-                    <div className="grid grid-cols-3 gap-3">
-                      {roles.map((role) => (
-                        <button
-                          key={role.id}
-                          type="button"
-                          onClick={() => setSelectedRole(role.id)}
-                          className={`p-4 rounded-xl border-2 transition-all duration-200 text-center ${
-                            selectedRole === role.id
-                              ? "border-primary bg-highlight"
-                              : "border-border hover:border-primary/50"
-                          }`}
-                        >
-                          <role.icon className={`w-6 h-6 mx-auto mb-2 ${
-                            selectedRole === role.id ? "text-primary" : "text-muted-foreground"
-                          }`} />
-                          <span className={`text-sm font-medium ${
-                            selectedRole === role.id ? "text-primary" : "text-foreground"
-                          }`}>
-                            {role.label}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Name Field - Only for signup */}
-                {!isLogin && (
+              {/* Forgot Password Form */}
+              {authMode === "forgot-password" && (
+                <form onSubmit={handleForgotPassword} className="space-y-6">
                   <div className="space-y-2">
-                    <Label htmlFor="name">Full name</Label>
+                    <Label htmlFor="email">Email</Label>
                     <div className="relative">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                       <Input
-                        id="name"
-                        type="text"
-                        placeholder="Enter your name"
+                        id="email"
+                        type="email"
+                        placeholder="Enter your email"
                         className="pl-10"
-                        value={formData.name}
-                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         required
                       />
                     </div>
                   </div>
-                )}
 
-                {/* Email Field */}
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder="Enter your email"
-                      className="pl-10"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-
-                {/* Password Field */}
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-                    <Input
-                      id="password"
-                      type="password"
-                      placeholder="Enter your password"
-                      className="pl-10"
-                      value={formData.password}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      required
-                      minLength={6}
-                    />
-                  </div>
-                </div>
-
-                <Button 
-                  type="submit" 
-                  className="w-full" 
-                  size="lg"
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <span className="animate-gentle-pulse">Please wait...</span>
-                  ) : (
-                    <>
-                      {isLogin ? "Sign in" : "Create account"}
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </Button>
-              </form>
-
-              <div className="mt-6 text-center">
-                <p className="text-sm text-muted-foreground">
-                  {isLogin ? "Don't have an account?" : "Already have an account?"}{" "}
-                  <button
-                    type="button"
-                    onClick={() => setIsLogin(!isLogin)}
-                    className="text-primary font-medium hover:underline"
+                  <Button 
+                    type="submit" 
+                    className="w-full" 
+                    size="lg"
+                    disabled={isLoading}
                   >
-                    {isLogin ? "Sign up" : "Sign in"}
-                  </button>
-                </p>
-              </div>
+                    {isLoading ? (
+                      <span className="animate-gentle-pulse">Sending...</span>
+                    ) : (
+                      <>
+                        Send reset link
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="w-full"
+                    onClick={() => setAuthMode("login")}
+                  >
+                    <ArrowLeft className="w-4 h-4 mr-2" />
+                    Back to sign in
+                  </Button>
+                </form>
+              )}
+
+              {/* Reset Password Form */}
+              {authMode === "reset-password" && (
+                <form onSubmit={handleResetPassword} className="space-y-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="password">New password</Label>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                      <Input
+                        id="password"
+                        type="password"
+                        placeholder="Enter new password"
+                        className="pl-10"
+                        value={formData.password}
+                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                        required
+                        minLength={6}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="confirmPassword">Confirm password</Label>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                      <Input
+                        id="confirmPassword"
+                        type="password"
+                        placeholder="Confirm new password"
+                        className="pl-10"
+                        value={formData.confirmPassword}
+                        onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                        required
+                        minLength={6}
+                      />
+                    </div>
+                  </div>
+
+                  <Button 
+                    type="submit" 
+                    className="w-full" 
+                    size="lg"
+                    disabled={isLoading}
+                  >
+                    {isLoading ? (
+                      <span className="animate-gentle-pulse">Updating...</span>
+                    ) : (
+                      <>
+                        Update password
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </Button>
+                </form>
+              )}
+
+              {/* Login / Signup Form */}
+              {(authMode === "login" || authMode === "signup") && (
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  {/* Role Selection - Only for signup */}
+                  {authMode === "signup" && (
+                    <div className="space-y-3">
+                      <Label>I am a...</Label>
+                      <div className="grid grid-cols-3 gap-3">
+                        {roles.map((role) => (
+                          <button
+                            key={role.id}
+                            type="button"
+                            onClick={() => setSelectedRole(role.id)}
+                            className={`p-4 rounded-xl border-2 transition-all duration-200 text-center ${
+                              selectedRole === role.id
+                                ? "border-primary bg-highlight"
+                                : "border-border hover:border-primary/50"
+                            }`}
+                          >
+                            <role.icon className={`w-6 h-6 mx-auto mb-2 ${
+                              selectedRole === role.id ? "text-primary" : "text-muted-foreground"
+                            }`} />
+                            <span className={`text-sm font-medium ${
+                              selectedRole === role.id ? "text-primary" : "text-foreground"
+                            }`}>
+                              {role.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Name Field - Only for signup */}
+                  {authMode === "signup" && (
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Full name</Label>
+                      <div className="relative">
+                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                        <Input
+                          id="name"
+                          type="text"
+                          placeholder="Enter your name"
+                          className="pl-10"
+                          value={formData.name}
+                          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                          required
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Email Field */}
+                  <div className="space-y-2">
+                    <Label htmlFor="email">Email</Label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                      <Input
+                        id="email"
+                        type="email"
+                        placeholder="Enter your email"
+                        className="pl-10"
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {/* Password Field */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="password">Password</Label>
+                      {authMode === "login" && (
+                        <button
+                          type="button"
+                          onClick={() => setAuthMode("forgot-password")}
+                          className="text-sm text-primary hover:underline"
+                        >
+                          Forgot password?
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                      <Input
+                        id="password"
+                        type="password"
+                        placeholder="Enter your password"
+                        className="pl-10"
+                        value={formData.password}
+                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                        required
+                        minLength={6}
+                      />
+                    </div>
+                  </div>
+
+                  <Button 
+                    type="submit" 
+                    className="w-full" 
+                    size="lg"
+                    disabled={isLoading}
+                  >
+                    {isLoading ? (
+                      <span className="animate-gentle-pulse">Please wait...</span>
+                    ) : (
+                      <>
+                        {authMode === "login" ? "Sign in" : "Create account"}
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </Button>
+                </form>
+              )}
+
+              {(authMode === "login" || authMode === "signup") && (
+                <div className="mt-6 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {authMode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode(authMode === "login" ? "signup" : "login")}
+                      className="text-primary font-medium hover:underline"
+                    >
+                      {authMode === "login" ? "Sign up" : "Sign in"}
+                    </button>
+                  </p>
+                </div>
+              )}
             </CardContent>
           </Card>
 
