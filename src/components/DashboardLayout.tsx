@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { DashboardSidebar } from "./DashboardSidebar";
-import { Bell, Search, LogOut } from "lucide-react";
+import { Bell, Search, LogOut, Settings } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -24,6 +25,7 @@ interface DashboardLayoutProps {
 }
 
 export const DashboardLayout = ({ children, role, title, subtitle, userName = "User", onSignOut }: DashboardLayoutProps) => {
+  const navigate = useNavigate();
   const initials = userName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'U';
   
   return (
@@ -70,6 +72,10 @@ export const DashboardLayout = ({ children, role, title, subtitle, userName = "U
                   <p className="text-xs text-muted-foreground capitalize">{role}</p>
                 </div>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate('/profile')}>
+                  <Settings className="w-4 h-4 mr-2" />
+                  Profile Settings
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={onSignOut} className="text-destructive focus:text-destructive">
                   <LogOut className="w-4 h-4 mr-2" />
                   Sign out

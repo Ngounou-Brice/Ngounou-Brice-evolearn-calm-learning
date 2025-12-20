@@ -8,6 +8,7 @@ import Auth from "./pages/Auth";
 import StudentDashboard from "./pages/StudentDashboard";
 import TeacherDashboard from "./pages/TeacherDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
+import ProfileSettings from "./pages/ProfileSettings";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -43,6 +44,9 @@ const App = () => (
           <Route path="/admin/analytics" element={<AdminDashboard />} />
           <Route path="/admin/roles" element={<AdminDashboard />} />
           <Route path="/admin/settings" element={<AdminDashboard />} />
+          
+          {/* Profile */}
+          <Route path="/profile" element={<ProfileSettings />} />
           
           {/* Catch-all */}
           <Route path="*" element={<NotFound />} />
