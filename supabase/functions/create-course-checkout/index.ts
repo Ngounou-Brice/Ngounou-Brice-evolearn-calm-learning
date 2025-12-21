@@ -1,5 +1,4 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 
 const corsHeaders = {
@@ -41,6 +40,13 @@ serve(async (req) => {
     if (!user?.email) throw new Error("User not authenticated or email not available");
     logStep("User authenticated", { userId: user.id, email: user.email });
 
+    // Get user profile for name
+    const { data: profile } = await supabaseClient
+      .from("profiles")
+      .select("full_name")
+      .eq("user_id", user.id)
+      .single();
+
     // Fetch course details
     const { data: course, error: courseError } = await supabaseClient
       .from("courses")
@@ -69,51 +75,59 @@ serve(async (req) => {
       throw new Error("You are already enrolled in this course");
     }
 
-    // Initialize Stripe
-    const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") || "", {
-      apiVersion: "2025-08-27.basil",
-    });
-
-    // Check if customer exists
-    const customers = await stripe.customers.list({ email: user.email, limit: 1 });
-    let customerId: string | undefined;
-    if (customers.data.length > 0) {
-      customerId = customers.data[0].id;
-      logStep("Existing Stripe customer found", { customerId });
+    // Create Flutterwave payment
+    const flutterwaveSecretKey = Deno.env.get("FLUTTERWAVE_SECRET_KEY");
+    if (!flutterwaveSecretKey) {
+      throw new Error("Payment system not configured");
     }
 
-    // Create checkout session with dynamic price
-    const priceInCents = Math.round((course.price || 0) * 100);
     const origin = req.headers.get("origin") || "http://localhost:5173";
+    const txRef = `course_${courseId}_${user.id}_${Date.now()}`;
+    
+    // Price is stored in XOF (Franc CFA)
+    const amount = course.price || 0;
 
-    const session = await stripe.checkout.sessions.create({
-      customer: customerId,
-      customer_email: customerId ? undefined : user.email,
-      line_items: [
-        {
-          price_data: {
-            currency: "usd",
-            product_data: {
-              name: course.title,
-              description: `Enrollment in ${course.title}`,
-            },
-            unit_amount: priceInCents,
-          },
-          quantity: 1,
-        },
-      ],
-      mode: "payment",
-      success_url: `${origin}/payment-success?course_id=${courseId}`,
-      cancel_url: `${origin}/course/${courseId}`,
-      metadata: {
+    const paymentPayload = {
+      tx_ref: txRef,
+      amount: amount,
+      currency: "XOF",
+      redirect_url: `${origin}/payment-success?course_id=${courseId}&tx_ref=${txRef}`,
+      customer: {
+        email: user.email,
+        name: profile?.full_name || user.email.split("@")[0],
+      },
+      customizations: {
+        title: "Izilearn Course",
+        description: `Enrollment in ${course.title}`,
+      },
+      payment_options: "mobilemoney",
+      meta: {
         course_id: courseId,
         user_id: user.id,
       },
+    };
+
+    logStep("Creating Flutterwave payment", { txRef, amount, currency: "XOF" });
+
+    const flutterwaveResponse = await fetch("https://api.flutterwave.com/v3/payments", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${flutterwaveSecretKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(paymentPayload),
     });
 
-    logStep("Checkout session created", { sessionId: session.id, url: session.url });
+    const flutterwaveData = await flutterwaveResponse.json();
+    
+    if (flutterwaveData.status !== "success") {
+      logStep("Flutterwave error", flutterwaveData);
+      throw new Error(flutterwaveData.message || "Failed to create payment");
+    }
 
-    return new Response(JSON.stringify({ url: session.url }), {
+    logStep("Payment link created", { link: flutterwaveData.data.link });
+
+    return new Response(JSON.stringify({ url: flutterwaveData.data.link }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
     });
