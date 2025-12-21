@@ -248,9 +248,9 @@ const CoursePreview = () => {
                   <Badge variant="secondary">{course.category}</Badge>
                 )}
                 {course.is_free || (course.price || 0) === 0 ? (
-                  <Badge className="bg-success text-success-foreground">Free</Badge>
+                  <Badge className="bg-success text-success-foreground">Gratuit</Badge>
                 ) : (
-                  <Badge variant="outline">${course.price}</Badge>
+                  <Badge variant="outline">{course.price?.toLocaleString()} FCFA</Badge>
                 )}
               </div>
               <h1 className="text-3xl font-bold mb-4">{course.title}</h1>
@@ -327,9 +327,9 @@ const CoursePreview = () => {
                 {/* Price */}
                 <div className="text-center">
                   {course.is_free || (course.price || 0) === 0 ? (
-                    <p className="text-3xl font-bold text-success">Free</p>
+                    <p className="text-3xl font-bold text-success">Gratuit</p>
                   ) : (
-                    <p className="text-3xl font-bold">${course.price}</p>
+                    <p className="text-3xl font-bold">{course.price?.toLocaleString()} FCFA</p>
                   )}
                 </div>
 

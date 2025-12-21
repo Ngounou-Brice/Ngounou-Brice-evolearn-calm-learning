@@ -333,19 +333,18 @@ export const TeacherCourses = () => {
                 </div>
                 {!newCourse.is_free && (
                   <div className="space-y-2">
-                    <Label htmlFor="price">Price (USD)</Label>
+                    <Label htmlFor="price">Prix (FCFA)</Label>
                     <div className="relative">
-                      <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         id="price"
                         type="number"
                         min="0"
-                        step="0.01"
+                        step="100"
                         value={newCourse.price}
                         onChange={(e) => setNewCourse(prev => ({ ...prev, price: e.target.value }))}
-                        className="pl-10"
-                        placeholder="29.99"
+                        placeholder="5000"
                       />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">FCFA</span>
                     </div>
                   </div>
                 )}

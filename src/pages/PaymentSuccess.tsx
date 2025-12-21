@@ -4,12 +4,15 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { CheckCircle, Loader2, Play, BookOpen } from 'lucide-react';
+import { CheckCircle, Loader2, Play, BookOpen, XCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 const PaymentSuccess = () => {
   const [searchParams] = useSearchParams();
   const courseId = searchParams.get('course_id');
+  const txRef = searchParams.get('tx_ref');
+  const transactionId = searchParams.get('transaction_id');
+  const status = searchParams.get('status');
   const navigate = useNavigate();
   const { user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
@@ -17,6 +20,7 @@ const PaymentSuccess = () => {
   const [isProcessing, setIsProcessing] = useState(true);
   const [courseName, setCourseName] = useState<string>('');
   const [enrollmentConfirmed, setEnrollmentConfirmed] = useState(false);
+  const [paymentFailed, setPaymentFailed] = useState(false);
 
   useEffect(() => {
     if (!authLoading && courseId && user) {
@@ -32,6 +36,18 @@ const PaymentSuccess = () => {
       return;
     }
 
+    // Check if payment was cancelled or failed
+    if (status === 'cancelled' || status === 'failed') {
+      setPaymentFailed(true);
+      setIsProcessing(false);
+      toast({
+        title: 'Payment Cancelled',
+        description: 'Your payment was not completed.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     try {
       // Fetch course name
       const { data: course } = await supabase
@@ -42,6 +58,29 @@ const PaymentSuccess = () => {
       
       if (course) {
         setCourseName(course.title);
+      }
+
+      // Verify payment with Flutterwave if we have transaction details
+      if (txRef || transactionId) {
+        try {
+          const { data: verifyData, error: verifyError } = await supabase.functions.invoke('verify-flutterwave-payment', {
+            body: { txRef, transactionId, courseId },
+          });
+
+          if (verifyError) {
+            console.error('Verification error:', verifyError);
+          } else if (verifyData?.verified && verifyData?.enrolled) {
+            setEnrollmentConfirmed(true);
+            toast({
+              title: 'Inscription réussie!',
+              description: 'Vous êtes maintenant inscrit au cours.',
+            });
+            setIsProcessing(false);
+            return;
+          }
+        } catch (err) {
+          console.error('Payment verification error:', err);
+        }
       }
 
       // Poll for enrollment (webhook may take a moment to process)
@@ -72,32 +111,14 @@ const PaymentSuccess = () => {
       if (enrolled) {
         setEnrollmentConfirmed(true);
         toast({
-          title: 'Enrollment Complete!',
-          description: 'You have been enrolled in the course.',
+          title: 'Inscription réussie!',
+          description: 'Vous êtes maintenant inscrit au cours.',
         });
       } else {
-        // Fallback: create enrollment client-side if webhook hasn't processed yet
-        const { error } = await supabase
-          .from('enrollments')
-          .insert({
-            course_id: courseId,
-            student_id: user.id,
-          });
-
-        if (error && !error.message.includes('duplicate')) {
-          console.error('Enrollment error:', error);
-          toast({
-            title: 'Enrollment Issue',
-            description: 'Payment successful but enrollment failed. Please contact support.',
-            variant: 'destructive',
-          });
-        } else {
-          setEnrollmentConfirmed(true);
-          toast({
-            title: 'Enrollment Complete!',
-            description: 'You have been enrolled in the course.',
-          });
-        }
+        toast({
+          title: 'Vérification en cours',
+          description: 'Votre paiement est en cours de traitement. Veuillez patienter.',
+        });
       }
     } catch (error) {
       console.error('Error processing enrollment:', error);
@@ -117,6 +138,43 @@ const PaymentSuccess = () => {
     );
   }
 
+  if (paymentFailed) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <Card className="max-w-md w-full">
+          <CardHeader className="text-center">
+            <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
+              <XCircle className="w-8 h-8 text-destructive" />
+            </div>
+            <CardTitle className="text-2xl">Paiement annulé</CardTitle>
+            <CardDescription>
+              Votre paiement n'a pas été effectué.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col gap-3">
+              {courseId && (
+                <Button 
+                  onClick={() => navigate(`/course/${courseId}`)} 
+                  className="w-full"
+                >
+                  Réessayer
+                </Button>
+              )}
+              <Button 
+                variant="outline" 
+                onClick={() => navigate('/courses')} 
+                className="w-full"
+              >
+                Parcourir les cours
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="max-w-md w-full">
@@ -124,9 +182,9 @@ const PaymentSuccess = () => {
           <div className="w-16 h-16 bg-success/10 rounded-full flex items-center justify-center mx-auto mb-4">
             <CheckCircle className="w-8 h-8 text-success" />
           </div>
-          <CardTitle className="text-2xl">Payment Successful!</CardTitle>
+          <CardTitle className="text-2xl">Paiement réussi!</CardTitle>
           <CardDescription>
-            Thank you for your purchase. You are now enrolled in the course.
+            Merci pour votre achat. Vous êtes maintenant inscrit au cours.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -145,7 +203,7 @@ const PaymentSuccess = () => {
                 size="lg"
               >
                 <Play className="w-4 h-4" />
-                Start Learning
+                Commencer à apprendre
               </Button>
             )}
             <Button 
@@ -153,6 +211,7 @@ const PaymentSuccess = () => {
               onClick={() => navigate('/courses')} 
               className="w-full"
             >
+              Parcourir plus de cours
               Browse More Courses
             </Button>
           </div>
