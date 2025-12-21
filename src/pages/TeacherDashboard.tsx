@@ -2,13 +2,14 @@ import { DashboardLayout } from "@/components/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
-import { BookOpen, Users, FileText, Plus, ArrowRight, TrendingUp, Clock, CheckCircle2 } from "lucide-react";
+import { BookOpen, Users, FileText, Plus, ArrowRight, TrendingUp, Clock, CheckCircle2, BookMarked } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { TeacherCourses } from "@/components/teacher/TeacherCourses";
 import { TeacherAssignments } from "@/components/teacher/TeacherAssignments";
 import { TeacherGrading } from "@/components/teacher/TeacherGrading";
 import { TeacherStudents } from "@/components/teacher/TeacherStudents";
+import { TeacherLessons } from "@/components/teacher/TeacherLessons";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -55,6 +56,7 @@ const TeacherDashboard = () => {
 
   const renderContent = () => {
     if (currentPath === '/teacher/courses') return <TeacherCourses />;
+    if (currentPath === '/teacher/lessons') return <TeacherLessons />;
     if (currentPath === '/teacher/assignments') return <TeacherAssignments />;
     if (currentPath === '/teacher/grading') return <TeacherGrading />;
     if (currentPath === '/teacher/students') return <TeacherStudents />;
