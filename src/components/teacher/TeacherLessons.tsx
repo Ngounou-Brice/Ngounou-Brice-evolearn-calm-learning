@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,9 +11,94 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Plus, Video, FileText, Type, Trash2, Edit, GripVertical, Upload, X, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 type Lesson = Tables<"lessons">;
 type Course = Tables<"courses">;
+
+interface SortableLessonCardProps {
+  lesson: Lesson;
+  index: number;
+  getContentIcons: (lesson: Lesson) => React.ReactNode[];
+  onPreview: (lesson: Lesson) => void;
+  onEdit: (lesson: Lesson) => void;
+  onDelete: (lessonId: string) => void;
+}
+
+const SortableLessonCard = ({ lesson, index, getContentIcons, onPreview, onEdit, onDelete }: SortableLessonCardProps) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: lesson.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 1000 : 1,
+  };
+
+  return (
+    <Card
+      ref={setNodeRef}
+      style={style}
+      className={`hover:border-primary/30 transition-colors ${isDragging ? 'shadow-lg' : ''}`}
+    >
+      <CardContent className="p-4">
+        <div className="flex items-center gap-4">
+          <div
+            className="flex items-center gap-2 text-muted-foreground cursor-grab active:cursor-grabbing"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical className="w-4 h-4" />
+            <span className="text-sm font-medium w-6">{index + 1}</span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <h4 className="font-medium truncate">{lesson.title}</h4>
+            {lesson.content && (
+              <p className="text-sm text-muted-foreground truncate">{lesson.content.substring(0, 100)}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {getContentIcons(lesson)}
+          </div>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" onClick={() => onPreview(lesson)} title="Preview">
+              <Eye className="w-4 h-4" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => onEdit(lesson)}>
+              <Edit className="w-4 h-4" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => onDelete(lesson.id)} className="text-destructive hover:text-destructive">
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
 
 export const TeacherLessons = () => {
   const { user } = useAuth();
@@ -34,6 +119,13 @@ export const TeacherLessons = () => {
   });
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   useEffect(() => {
     if (user) fetchCourses();
@@ -103,7 +195,6 @@ export const TeacherLessons = () => {
     let videoUrl = formData.video_url;
     let pdfUrl = formData.pdf_url;
 
-    // Upload files if selected
     if (videoFile) {
       const url = await uploadFile(videoFile, "video");
       if (url) videoUrl = url;
@@ -191,6 +282,33 @@ export const TeacherLessons = () => {
     if (lesson.video_url) icons.push(<Video key="video" className="w-4 h-4 text-primary" />);
     if (lesson.pdf_url) icons.push(<FileText key="pdf" className="w-4 h-4 text-destructive" />);
     return icons;
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (over && active.id !== over.id) {
+      const oldIndex = lessons.findIndex((lesson) => lesson.id === active.id);
+      const newIndex = lessons.findIndex((lesson) => lesson.id === over.id);
+
+      const newLessons = arrayMove(lessons, oldIndex, newIndex);
+      setLessons(newLessons);
+
+      // Update order_index in database
+      const updates = newLessons.map((lesson, index) => ({
+        id: lesson.id,
+        order_index: index,
+      }));
+
+      for (const update of updates) {
+        await supabase
+          .from("lessons")
+          .update({ order_index: update.order_index })
+          .eq("id", update.id);
+      }
+
+      toast.success("Lesson order updated");
+    }
   };
 
   if (isLoading) {
@@ -356,40 +474,27 @@ export const TeacherLessons = () => {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
-          {lessons.map((lesson, index) => (
-            <Card key={lesson.id} className="hover:border-primary/30 transition-colors">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <GripVertical className="w-4 h-4" />
-                    <span className="text-sm font-medium w-6">{index + 1}</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="font-medium truncate">{lesson.title}</h4>
-                    {lesson.content && (
-                      <p className="text-sm text-muted-foreground truncate">{lesson.content.substring(0, 100)}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {getContentIcons(lesson)}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon-sm" onClick={() => setPreviewLesson(lesson)} title="Preview">
-                      <Eye className="w-4 h-4" />
-                    </Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(lesson)}>
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => handleDelete(lesson.id)} className="text-destructive hover:text-destructive">
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={lessons.map(l => l.id)} strategy={verticalListSortingStrategy}>
+            <div className="space-y-3">
+              {lessons.map((lesson, index) => (
+                <SortableLessonCard
+                  key={lesson.id}
+                  lesson={lesson}
+                  index={index}
+                  getContentIcons={getContentIcons}
+                  onPreview={setPreviewLesson}
+                  onEdit={handleEdit}
+                  onDelete={handleDelete}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
 
       {/* Lesson Preview Modal */}
