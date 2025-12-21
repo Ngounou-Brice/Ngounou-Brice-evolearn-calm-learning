@@ -4,17 +4,19 @@ import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BookOpen, Clock, Trophy, ArrowRight, Play, CheckCircle2, FileText, Loader2, Star } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { CourseCard } from "@/components/CourseCard";
 
 const StudentDashboard = () => {
   const { user, signOut, isLoading } = useRequireAuth('student');
   const location = useLocation();
+  const navigate = useNavigate();
   const { toast } = useToast();
   const [enrolledCourses, setEnrolledCourses] = useState<any[]>([]);
   const [availableCourses, setAvailableCourses] = useState<any[]>([]);
@@ -24,6 +26,7 @@ const StudentDashboard = () => {
   const [selectedAssignment, setSelectedAssignment] = useState<any>(null);
   const [submissionContent, setSubmissionContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [enrollmentCounts, setEnrollmentCounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
     const fetchData = async () => {
@@ -65,27 +68,27 @@ const StudentDashboard = () => {
         setAssignments(enrichedAssignments);
       }
 
-      // Fetch available courses
+      // Fetch available courses (approved only)
       const { data: available } = await supabase.from('courses').select('*').eq('status', 'approved');
-      setAvailableCourses(available?.filter(c => !enrolledIds.includes(c.id)) || []);
+      const filteredAvailable = available?.filter(c => !enrolledIds.includes(c.id)) || [];
+      setAvailableCourses(filteredAvailable);
+
+      // Fetch enrollment counts for all available courses
+      const allCourseIds = [...enrolledIds, ...filteredAvailable.map(c => c.id)];
+      const counts: Record<string, number> = {};
+      for (const id of allCourseIds) {
+        const { count } = await supabase
+          .from('enrollments')
+          .select('*', { count: 'exact', head: true })
+          .eq('course_id', id);
+        counts[id] = count || 0;
+      }
+      setEnrollmentCounts(counts);
       
       setDataLoading(false);
     };
     if (!isLoading) fetchData();
   }, [user, isLoading]);
-
-  const enrollInCourse = async (courseId: string) => {
-    if (!user) return;
-    const { error } = await supabase.from('enrollments').insert({ course_id: courseId, student_id: user.id });
-    if (error) {
-      toast({ title: 'Error', description: 'Failed to enroll', variant: 'destructive' });
-    } else {
-      const course = availableCourses.find(c => c.id === courseId);
-      setEnrolledCourses(prev => [...prev, course]);
-      setAvailableCourses(prev => prev.filter(c => c.id !== courseId));
-      toast({ title: 'Success', description: 'Enrolled successfully!' });
-    }
-  };
 
   const submitAssignment = async () => {
     if (!user || !selectedAssignment || !submissionContent.trim()) return;
@@ -116,40 +119,42 @@ const StudentDashboard = () => {
   const renderContent = () => {
     if (currentPath === '/student/courses') {
       return (
-        <div className="space-y-6">
-          <h2 className="text-2xl font-semibold">Browse Courses</h2>
-          {availableCourses.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">No courses available</CardContent></Card>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {availableCourses.map(course => (
-                <Card key={course.id}>
-                  <CardContent className="p-6">
-                    <BookOpen className="w-10 h-10 text-primary mb-3" />
-                    <h3 className="font-semibold mb-2">{course.title}</h3>
-                    <p className="text-sm text-muted-foreground mb-4 line-clamp-2">{course.description || 'No description'}</p>
-                    <Button onClick={() => enrollInCourse(course.id)} className="w-full">Enroll</Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-          <h2 className="text-2xl font-semibold mt-8">My Courses</h2>
-          {enrolledCourses.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">Not enrolled in any courses</CardContent></Card>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {enrolledCourses.map(course => (
-                <Card key={course.id}>
-                  <CardContent className="p-6">
-                    <Badge className="mb-3">Enrolled</Badge>
-                    <h3 className="font-semibold mb-2">{course.title}</h3>
-                    <p className="text-sm text-muted-foreground">{course.description || 'No description'}</p>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
+        <div className="space-y-8">
+          <div>
+            <h2 className="text-2xl font-semibold mb-4">Browse Courses</h2>
+            {availableCourses.length === 0 ? (
+              <Card><CardContent className="py-12 text-center text-muted-foreground">No new courses available</CardContent></Card>
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {availableCourses.map(course => (
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    isEnrolled={false}
+                    enrollmentCount={enrollmentCounts[course.id]}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+          
+          <div>
+            <h2 className="text-2xl font-semibold mb-4">My Courses</h2>
+            {enrolledCourses.length === 0 ? (
+              <Card><CardContent className="py-12 text-center text-muted-foreground">Not enrolled in any courses yet</CardContent></Card>
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {enrolledCourses.map(course => (
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    isEnrolled={true}
+                    enrollmentCount={enrollmentCounts[course.id]}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       );
     }
