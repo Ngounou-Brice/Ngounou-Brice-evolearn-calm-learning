@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Video, FileText, Type, Trash2, Edit, GripVertical, Upload, X } from "lucide-react";
+import { Plus, Video, FileText, Type, Trash2, Edit, GripVertical, Upload, X, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
 
@@ -23,6 +23,7 @@ export const TeacherLessons = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
+  const [previewLesson, setPreviewLesson] = useState<Lesson | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -374,6 +375,9 @@ export const TeacherLessons = () => {
                     {getContentIcons(lesson)}
                   </div>
                   <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon-sm" onClick={() => setPreviewLesson(lesson)} title="Preview">
+                      <Eye className="w-4 h-4" />
+                    </Button>
                     <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(lesson)}>
                       <Edit className="w-4 h-4" />
                     </Button>
@@ -387,6 +391,102 @@ export const TeacherLessons = () => {
           ))}
         </div>
       )}
+
+      {/* Lesson Preview Modal */}
+      <Dialog open={!!previewLesson} onOpenChange={(open) => !open && setPreviewLesson(null)}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Eye className="w-5 h-5 text-primary" />
+              Student Preview: {previewLesson?.title}
+            </DialogTitle>
+            <DialogDescription>
+              This is how students will see this lesson.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {previewLesson && (
+            <div className="space-y-6 pt-4">
+              {/* Video Section */}
+              {previewLesson.video_url && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-medium flex items-center gap-2">
+                    <Video className="w-4 h-4 text-primary" />
+                    Video Lesson
+                  </h3>
+                  <div className="aspect-video bg-muted rounded-lg overflow-hidden">
+                    {previewLesson.video_url.includes("youtube.com") || previewLesson.video_url.includes("youtu.be") ? (
+                      <iframe
+                        className="w-full h-full"
+                        src={previewLesson.video_url.replace("watch?v=", "embed/").replace("youtu.be/", "youtube.com/embed/")}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    ) : previewLesson.video_url.includes("vimeo.com") ? (
+                      <iframe
+                        className="w-full h-full"
+                        src={previewLesson.video_url.replace("vimeo.com", "player.vimeo.com/video")}
+                        allow="autoplay; fullscreen; picture-in-picture"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <video controls className="w-full h-full" src={previewLesson.video_url}>
+                        Your browser does not support the video tag.
+                      </video>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Text Content Section */}
+              {previewLesson.content && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-medium flex items-center gap-2">
+                    <Type className="w-4 h-4 text-muted-foreground" />
+                    Lesson Content
+                  </h3>
+                  <div className="prose prose-sm dark:prose-invert max-w-none bg-muted/30 rounded-lg p-4 whitespace-pre-wrap">
+                    {previewLesson.content}
+                  </div>
+                </div>
+              )}
+
+              {/* PDF Section */}
+              {previewLesson.pdf_url && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-medium flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-destructive" />
+                    PDF Document
+                  </h3>
+                  <div className="border rounded-lg overflow-hidden">
+                    <iframe
+                      className="w-full h-[500px]"
+                      src={previewLesson.pdf_url}
+                      title="PDF Document"
+                    />
+                    <div className="p-3 bg-muted/30 border-t">
+                      <Button asChild variant="outline" size="sm" className="gap-2">
+                        <a href={previewLesson.pdf_url} target="_blank" rel="noopener noreferrer">
+                          <FileText className="w-4 h-4" />
+                          Open PDF in New Tab
+                        </a>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* No Content Message */}
+              {!previewLesson.video_url && !previewLesson.content && !previewLesson.pdf_url && (
+                <div className="text-center py-8 text-muted-foreground">
+                  <FileText className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                  <p>This lesson has no content yet.</p>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
