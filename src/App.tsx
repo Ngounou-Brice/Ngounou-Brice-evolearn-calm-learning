@@ -12,6 +12,7 @@ import ProfileSettings from "./pages/ProfileSettings";
 import CoursePreview from "./pages/CoursePreview";
 import CourseLearning from "./pages/CourseLearning";
 import CourseCatalog from "./pages/CourseCatalog";
+import PaymentSuccess from "./pages/PaymentSuccess";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -30,6 +31,7 @@ const App = () => (
           <Route path="/courses" element={<CourseCatalog />} />
           <Route path="/course/:courseId" element={<CoursePreview />} />
           <Route path="/course/:courseId/learn" element={<CourseLearning />} />
+          <Route path="/payment-success" element={<PaymentSuccess />} />
           
           {/* Student Routes */}
           <Route path="/student" element={<StudentDashboard />} />

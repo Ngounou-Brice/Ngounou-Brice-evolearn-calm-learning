@@ -146,8 +146,21 @@ const CoursePreview = () => {
         setEnrollmentCount(prev => prev + 1);
       }
     } else {
-      // For paid courses - redirect to payment (placeholder)
-      toast({ title: 'Payment Required', description: 'Paid course enrollment coming soon' });
+      // For paid courses - create Stripe checkout session
+      try {
+        const { data, error } = await supabase.functions.invoke('create-course-checkout', {
+          body: { courseId: course.id },
+        });
+
+        if (error) {
+          toast({ title: 'Error', description: error.message || 'Failed to start checkout', variant: 'destructive' });
+        } else if (data?.url) {
+          window.location.href = data.url;
+        }
+      } catch (err) {
+        console.error('Checkout error:', err);
+        toast({ title: 'Error', description: 'Failed to start checkout. Please try again.', variant: 'destructive' });
+      }
     }
 
     setIsEnrolling(false);
