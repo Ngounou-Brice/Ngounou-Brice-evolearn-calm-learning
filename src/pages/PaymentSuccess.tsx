@@ -16,14 +16,17 @@ const PaymentSuccess = () => {
   
   const [isProcessing, setIsProcessing] = useState(true);
   const [courseName, setCourseName] = useState<string>('');
+  const [enrollmentConfirmed, setEnrollmentConfirmed] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && courseId) {
-      processEnrollment();
+    if (!authLoading && courseId && user) {
+      checkEnrollment();
+    } else if (!authLoading && !user) {
+      setIsProcessing(false);
     }
   }, [courseId, user, authLoading]);
 
-  const processEnrollment = async () => {
+  const checkEnrollment = async () => {
     if (!user || !courseId) {
       setIsProcessing(false);
       return;
@@ -41,16 +44,39 @@ const PaymentSuccess = () => {
         setCourseName(course.title);
       }
 
-      // Check if already enrolled
-      const { data: existingEnrollment } = await supabase
-        .from('enrollments')
-        .select('id')
-        .eq('course_id', courseId)
-        .eq('student_id', user.id)
-        .maybeSingle();
+      // Poll for enrollment (webhook may take a moment to process)
+      let attempts = 0;
+      const maxAttempts = 10;
+      
+      const pollEnrollment = async (): Promise<boolean> => {
+        const { data: enrollment } = await supabase
+          .from('enrollments')
+          .select('id')
+          .eq('course_id', courseId)
+          .eq('student_id', user.id)
+          .maybeSingle();
+        
+        return !!enrollment;
+      };
 
-      if (!existingEnrollment) {
-        // Create enrollment
+      // Check immediately
+      let enrolled = await pollEnrollment();
+      
+      // If not enrolled yet, poll with delay (webhook might be processing)
+      while (!enrolled && attempts < maxAttempts) {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        enrolled = await pollEnrollment();
+        attempts++;
+      }
+
+      if (enrolled) {
+        setEnrollmentConfirmed(true);
+        toast({
+          title: 'Enrollment Complete!',
+          description: 'You have been enrolled in the course.',
+        });
+      } else {
+        // Fallback: create enrollment client-side if webhook hasn't processed yet
         const { error } = await supabase
           .from('enrollments')
           .insert({
@@ -58,7 +84,7 @@ const PaymentSuccess = () => {
             student_id: user.id,
           });
 
-        if (error) {
+        if (error && !error.message.includes('duplicate')) {
           console.error('Enrollment error:', error);
           toast({
             title: 'Enrollment Issue',
@@ -66,6 +92,7 @@ const PaymentSuccess = () => {
             variant: 'destructive',
           });
         } else {
+          setEnrollmentConfirmed(true);
           toast({
             title: 'Enrollment Complete!',
             description: 'You have been enrolled in the course.',
@@ -84,7 +111,7 @@ const PaymentSuccess = () => {
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center space-y-4">
           <Loader2 className="h-12 w-12 animate-spin text-primary mx-auto" />
-          <p className="text-muted-foreground">Processing your enrollment...</p>
+          <p className="text-muted-foreground">Confirming your enrollment...</p>
         </div>
       </div>
     );
