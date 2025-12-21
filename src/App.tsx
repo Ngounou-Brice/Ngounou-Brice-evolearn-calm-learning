@@ -9,6 +9,8 @@ import StudentDashboard from "./pages/StudentDashboard";
 import TeacherDashboard from "./pages/TeacherDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import ProfileSettings from "./pages/ProfileSettings";
+import CoursePreview from "./pages/CoursePreview";
+import CourseLearning from "./pages/CourseLearning";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -23,6 +25,10 @@ const App = () => (
           <Route path="/" element={<Index />} />
           <Route path="/auth" element={<Auth />} />
           
+          {/* Course Routes */}
+          <Route path="/course/:courseId" element={<CoursePreview />} />
+          <Route path="/course/:courseId/learn" element={<CourseLearning />} />
+          
           {/* Student Routes */}
           <Route path="/student" element={<StudentDashboard />} />
           <Route path="/student/courses" element={<StudentDashboard />} />
@@ -33,6 +39,7 @@ const App = () => (
           {/* Teacher Routes */}
           <Route path="/teacher" element={<TeacherDashboard />} />
           <Route path="/teacher/courses" element={<TeacherDashboard />} />
+          <Route path="/teacher/lessons" element={<TeacherDashboard />} />
           <Route path="/teacher/assignments" element={<TeacherDashboard />} />
           <Route path="/teacher/grading" element={<TeacherDashboard />} />
           <Route path="/teacher/students" element={<TeacherDashboard />} />

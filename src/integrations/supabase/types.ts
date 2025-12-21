@@ -55,11 +55,70 @@ export type Database = {
           },
         ]
       }
+      comments: {
+        Row: {
+          course_id: string
+          created_at: string
+          id: string
+          lesson_id: string | null
+          message: string
+          parent_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          course_id: string
+          created_at?: string
+          id?: string
+          lesson_id?: string | null
+          message: string
+          parent_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          id?: string
+          lesson_id?: string | null
+          message?: string
+          parent_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comments_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comments_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "comments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       courses: {
         Row: {
+          category: string | null
           created_at: string
           description: string | null
           id: string
+          is_free: boolean | null
+          preview_video_url: string | null
+          price: number | null
           status: string
           teacher_id: string
           thumbnail_url: string | null
@@ -67,9 +126,13 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          category?: string | null
           created_at?: string
           description?: string | null
           id?: string
+          is_free?: boolean | null
+          preview_video_url?: string | null
+          price?: number | null
           status?: string
           teacher_id: string
           thumbnail_url?: string | null
@@ -77,9 +140,13 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          category?: string | null
           created_at?: string
           description?: string | null
           id?: string
+          is_free?: boolean | null
+          preview_video_url?: string | null
+          price?: number | null
           status?: string
           teacher_id?: string
           thumbnail_url?: string | null
