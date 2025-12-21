@@ -1,7 +1,8 @@
 import { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { DashboardSidebar } from "./DashboardSidebar";
-import { Bell, Search, LogOut, Settings } from "lucide-react";
+import { NotificationBell } from "./NotificationBell";
+import { Search, LogOut, Settings } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -51,10 +52,7 @@ export const DashboardLayout = ({ children, role, title, subtitle, userName = "U
               />
             </div>
             
-            <Button variant="ghost" size="icon" className="relative">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-accent" />
-            </Button>
+            <NotificationBell />
             
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
