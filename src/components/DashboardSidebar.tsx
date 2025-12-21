@@ -13,6 +13,7 @@ import {
   FolderOpen,
   CheckSquare,
   FileText,
+  BookMarked,
   Shield,
   PieChart,
   Cog,
@@ -44,6 +45,7 @@ const roleConfig = {
     items: [
       { label: "Dashboard", icon: LayoutDashboard, href: "/teacher" },
       { label: "My Courses", icon: FolderOpen, href: "/teacher/courses" },
+      { label: "Lessons", icon: BookMarked, href: "/teacher/lessons" },
       { label: "Assignments", icon: CheckSquare, href: "/teacher/assignments" },
       { label: "Grading", icon: FileText, href: "/teacher/grading" },
       { label: "Students", icon: Users, href: "/teacher/students" },

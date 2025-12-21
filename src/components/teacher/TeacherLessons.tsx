@@ -1,0 +1,392 @@
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Plus, Video, FileText, Type, Trash2, Edit, GripVertical, Upload, X } from "lucide-react";
+import { toast } from "sonner";
+import { Tables } from "@/integrations/supabase/types";
+
+type Lesson = Tables<"lessons">;
+type Course = Tables<"courses">;
+
+export const TeacherLessons = () => {
+  const { user } = useAuth();
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [selectedCourse, setSelectedCourse] = useState<string>("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const [formData, setFormData] = useState({
+    title: "",
+    content: "",
+    video_url: "",
+    pdf_url: "",
+  });
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    if (user) fetchCourses();
+  }, [user]);
+
+  useEffect(() => {
+    if (selectedCourse) fetchLessons();
+  }, [selectedCourse]);
+
+  const fetchCourses = async () => {
+    const { data, error } = await supabase
+      .from("courses")
+      .select("*")
+      .eq("teacher_id", user!.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      toast.error("Failed to fetch courses");
+      return;
+    }
+    setCourses(data || []);
+    if (data && data.length > 0 && !selectedCourse) {
+      setSelectedCourse(data[0].id);
+    }
+    setIsLoading(false);
+  };
+
+  const fetchLessons = async () => {
+    const { data, error } = await supabase
+      .from("lessons")
+      .select("*")
+      .eq("course_id", selectedCourse)
+      .order("order_index", { ascending: true });
+
+    if (error) {
+      toast.error("Failed to fetch lessons");
+      return;
+    }
+    setLessons(data || []);
+  };
+
+  const uploadFile = async (file: File, type: "video" | "pdf"): Promise<string | null> => {
+    const fileExt = file.name.split(".").pop();
+    const fileName = `${selectedCourse}/${Date.now()}-${type}.${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("lesson-content")
+      .upload(fileName, file);
+
+    if (uploadError) {
+      toast.error(`Failed to upload ${type}`);
+      return null;
+    }
+
+    const { data } = supabase.storage.from("lesson-content").getPublicUrl(fileName);
+    return data.publicUrl;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCourse || !formData.title.trim()) {
+      toast.error("Please fill in required fields");
+      return;
+    }
+
+    setUploading(true);
+    let videoUrl = formData.video_url;
+    let pdfUrl = formData.pdf_url;
+
+    // Upload files if selected
+    if (videoFile) {
+      const url = await uploadFile(videoFile, "video");
+      if (url) videoUrl = url;
+    }
+    if (pdfFile) {
+      const url = await uploadFile(pdfFile, "pdf");
+      if (url) pdfUrl = url;
+    }
+
+    if (editingLesson) {
+      const { error } = await supabase
+        .from("lessons")
+        .update({
+          title: formData.title,
+          content: formData.content,
+          video_url: videoUrl || null,
+          pdf_url: pdfUrl || null,
+        })
+        .eq("id", editingLesson.id);
+
+      if (error) {
+        toast.error("Failed to update lesson");
+        setUploading(false);
+        return;
+      }
+      toast.success("Lesson updated successfully");
+    } else {
+      const newOrderIndex = lessons.length;
+      const { error } = await supabase.from("lessons").insert({
+        course_id: selectedCourse,
+        title: formData.title,
+        content: formData.content,
+        video_url: videoUrl || null,
+        pdf_url: pdfUrl || null,
+        order_index: newOrderIndex,
+      });
+
+      if (error) {
+        toast.error("Failed to create lesson");
+        setUploading(false);
+        return;
+      }
+      toast.success("Lesson created successfully");
+    }
+
+    setUploading(false);
+    resetForm();
+    fetchLessons();
+  };
+
+  const handleDelete = async (lessonId: string) => {
+    const { error } = await supabase.from("lessons").delete().eq("id", lessonId);
+    if (error) {
+      toast.error("Failed to delete lesson");
+      return;
+    }
+    toast.success("Lesson deleted");
+    fetchLessons();
+  };
+
+  const handleEdit = (lesson: Lesson) => {
+    setEditingLesson(lesson);
+    setFormData({
+      title: lesson.title,
+      content: lesson.content || "",
+      video_url: lesson.video_url || "",
+      pdf_url: lesson.pdf_url || "",
+    });
+    setVideoFile(null);
+    setPdfFile(null);
+    setIsDialogOpen(true);
+  };
+
+  const resetForm = () => {
+    setFormData({ title: "", content: "", video_url: "", pdf_url: "" });
+    setVideoFile(null);
+    setPdfFile(null);
+    setEditingLesson(null);
+    setIsDialogOpen(false);
+  };
+
+  const getContentIcons = (lesson: Lesson) => {
+    const icons = [];
+    if (lesson.content) icons.push(<Type key="text" className="w-4 h-4 text-muted-foreground" />);
+    if (lesson.video_url) icons.push(<Video key="video" className="w-4 h-4 text-primary" />);
+    if (lesson.pdf_url) icons.push(<FileText key="pdf" className="w-4 h-4 text-destructive" />);
+    return icons;
+  };
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center p-8"><div className="animate-pulse text-muted-foreground">Loading...</div></div>;
+  }
+
+  if (courses.length === 0) {
+    return (
+      <Card className="text-center py-12">
+        <CardContent>
+          <FileText className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+          <h3 className="text-lg font-semibold mb-2">No Courses Yet</h3>
+          <p className="text-muted-foreground">Create a course first to add lessons.</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <Label htmlFor="course-select" className="text-sm font-medium whitespace-nowrap">
+            Select Course:
+          </Label>
+          <Select value={selectedCourse} onValueChange={setSelectedCourse}>
+            <SelectTrigger className="w-64">
+              <SelectValue placeholder="Select a course" />
+            </SelectTrigger>
+            <SelectContent>
+              {courses.map((course) => (
+                <SelectItem key={course.id} value={course.id}>
+                  {course.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!open) resetForm(); else setIsDialogOpen(true); }}>
+          <DialogTrigger asChild>
+            <Button className="gap-2">
+              <Plus className="w-4 h-4" />
+              Add Lesson
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{editingLesson ? "Edit Lesson" : "Create New Lesson"}</DialogTitle>
+              <DialogDescription>
+                Add content including text, video, or PDF materials.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <Label htmlFor="title">Lesson Title *</Label>
+                <Input
+                  id="title"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  placeholder="Enter lesson title"
+                  required
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="content">Text Content</Label>
+                <Textarea
+                  id="content"
+                  value={formData.content}
+                  onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+                  placeholder="Enter lesson content..."
+                  rows={6}
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Video</Label>
+                  <div className="space-y-2">
+                    <Input
+                      type="url"
+                      placeholder="Video URL (YouTube, Vimeo, etc.)"
+                      value={formData.video_url}
+                      onChange={(e) => setFormData({ ...formData, video_url: e.target.value })}
+                    />
+                    <div className="text-xs text-muted-foreground">Or upload a video file:</div>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="file"
+                        accept="video/*"
+                        onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                        className="text-sm"
+                      />
+                      {videoFile && (
+                        <Button type="button" variant="ghost" size="icon-sm" onClick={() => setVideoFile(null)}>
+                          <X className="w-4 h-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>PDF Document</Label>
+                  <div className="space-y-2">
+                    <Input
+                      type="url"
+                      placeholder="PDF URL"
+                      value={formData.pdf_url}
+                      onChange={(e) => setFormData({ ...formData, pdf_url: e.target.value })}
+                    />
+                    <div className="text-xs text-muted-foreground">Or upload a PDF file:</div>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="file"
+                        accept="application/pdf"
+                        onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+                        className="text-sm"
+                      />
+                      {pdfFile && (
+                        <Button type="button" variant="ghost" size="icon-sm" onClick={() => setPdfFile(null)}>
+                          <X className="w-4 h-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4">
+                <Button type="button" variant="outline" onClick={resetForm}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={uploading}>
+                  {uploading ? (
+                    <span className="flex items-center gap-2">
+                      <Upload className="w-4 h-4 animate-pulse" />
+                      Uploading...
+                    </span>
+                  ) : editingLesson ? (
+                    "Update Lesson"
+                  ) : (
+                    "Create Lesson"
+                  )}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {lessons.length === 0 ? (
+        <Card className="text-center py-12">
+          <CardContent>
+            <FileText className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+            <h3 className="text-lg font-semibold mb-2">No Lessons Yet</h3>
+            <p className="text-muted-foreground mb-4">Start creating lessons for this course.</p>
+            <Button onClick={() => setIsDialogOpen(true)} className="gap-2">
+              <Plus className="w-4 h-4" />
+              Create First Lesson
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {lessons.map((lesson, index) => (
+            <Card key={lesson.id} className="hover:border-primary/30 transition-colors">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <GripVertical className="w-4 h-4" />
+                    <span className="text-sm font-medium w-6">{index + 1}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-medium truncate">{lesson.title}</h4>
+                    {lesson.content && (
+                      <p className="text-sm text-muted-foreground truncate">{lesson.content.substring(0, 100)}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {getContentIcons(lesson)}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(lesson)}>
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon-sm" onClick={() => handleDelete(lesson.id)} className="text-destructive hover:text-destructive">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
