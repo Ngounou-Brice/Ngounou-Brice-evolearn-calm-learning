@@ -60,22 +60,39 @@ export const CourseApproval = () => {
   }, []);
 
   const updateCourseStatus = async (courseId: string, newStatus: 'approved' | 'rejected') => {
-    const { error } = await supabase
-      .from('courses')
-      .update({ status: newStatus })
-      .eq('id', courseId);
+    try {
+      const { data, error } = await supabase
+        .from('courses')
+        .update({ status: newStatus })
+        .eq('id', courseId)
+        .select()
+        .single();
 
-    if (error) {
-      console.error('Error updating course:', error);
-      toast({ title: 'Error', description: 'Failed to update course status', variant: 'destructive' });
-      return;
+      if (error) {
+        console.error('Error updating course:', error);
+        toast({ 
+          title: 'Error', 
+          description: error.message || 'Failed to update course status. Make sure you have admin privileges.', 
+          variant: 'destructive' 
+        });
+        return;
+      }
+
+      if (data) {
+        setCourses(prev => prev.map(c => c.id === courseId ? { ...c, status: newStatus } : c));
+        toast({ 
+          title: 'Success', 
+          description: `Course ${newStatus === 'approved' ? 'approved' : 'rejected'} successfully` 
+        });
+      }
+    } catch (err: any) {
+      console.error('Unexpected error:', err);
+      toast({ 
+        title: 'Error', 
+        description: 'An unexpected error occurred', 
+        variant: 'destructive' 
+      });
     }
-
-    setCourses(prev => prev.map(c => c.id === courseId ? { ...c, status: newStatus } : c));
-    toast({ 
-      title: 'Success', 
-      description: `Course ${newStatus === 'approved' ? 'approved' : 'rejected'} successfully` 
-    });
   };
 
   const getStatusBadge = (status: string) => {
