@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import {
   BookOpen,
@@ -27,6 +27,7 @@ type UserRole = "student" | "teacher" | "admin";
 
 interface SidebarProps {
   role: UserRole;
+  onSignOut?: () => void;
 }
 
 const roleConfig = {
@@ -64,15 +65,23 @@ const roleConfig = {
   },
 };
 
-export const DashboardSidebar = ({ role }: SidebarProps) => {
+export const DashboardSidebar = ({ role, onSignOut }: SidebarProps) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const config = roleConfig[role];
+
+  const handleSignOut = () => {
+    if (onSignOut) {
+      onSignOut();
+    }
+    navigate('/auth');
+  };
 
   return (
     <aside
       className={cn(
-        "h-screen bg-sidebar border-r border-sidebar-border flex flex-col transition-all duration-300",
+        "h-screen bg-sidebar border-r border-sidebar-border flex flex-col transition-all duration-300 sticky top-0",
         collapsed ? "w-16" : "w-64"
       )}
     >
@@ -130,19 +139,19 @@ export const DashboardSidebar = ({ role }: SidebarProps) => {
       {/* Bottom Actions */}
       <div className="p-3 border-t border-sidebar-border space-y-1">
         <Link
-          to="/settings"
+          to="/profile"
           className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
         >
           <Settings className="w-5 h-5 flex-shrink-0" />
           {!collapsed && <span className="text-sm font-medium">Settings</span>}
         </Link>
-        <Link
-          to="/auth"
-          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sidebar-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+        <button
+          onClick={handleSignOut}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sidebar-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
         >
           <LogOut className="w-5 h-5 flex-shrink-0" />
           {!collapsed && <span className="text-sm font-medium">Sign out</span>}
-        </Link>
+        </button>
       </div>
     </aside>
   );

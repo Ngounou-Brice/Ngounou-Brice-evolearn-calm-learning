@@ -27,6 +27,7 @@ const Auth = () => {
   const [authMode, setAuthMode] = useState<AuthMode>(getInitialMode());
   const [selectedRole, setSelectedRole] = useState<UserRole>("student");
   const [isLoading, setIsLoading] = useState(false);
+  const [adminExists, setAdminExists] = useState(true); // Default to true to hide admin option initially
   
   const [formData, setFormData] = useState({
     name: "",
@@ -35,10 +36,21 @@ const Auth = () => {
     confirmPassword: "",
   });
 
+  // Check if admin exists (to hide admin role option)
+  useEffect(() => {
+    const checkAdminExists = async () => {
+      const { data, error } = await supabase.rpc('admin_exists');
+      if (!error) {
+        setAdminExists(data === true);
+      }
+    };
+    checkAdminExists();
+  }, []);
+
   const roles = [
     { id: "student" as UserRole, label: "Student", icon: GraduationCap, description: "Learn at your own pace" },
     { id: "teacher" as UserRole, label: "Teacher", icon: Users, description: "Create and manage courses" },
-    { id: "admin" as UserRole, label: "Admin", icon: Shield, description: "Oversee the platform" },
+    ...(adminExists ? [] : [{ id: "admin" as UserRole, label: "Admin", icon: Shield, description: "Oversee the platform" }]),
   ];
 
   // Check for password reset token in URL (from email link)
