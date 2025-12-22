@@ -78,33 +78,63 @@ serve(async (req) => {
       });
     }
 
-    // Payment verified - create enrollment if not exists
+    // Payment verified - SECURITY: Only trust payment metadata, not client input
     const meta = verifyData.data.meta;
-    const verifiedCourseId = meta?.course_id || courseId;
-    const verifiedUserId = meta?.user_id || user.id;
+    
+    // Extract course_id and user_id ONLY from payment metadata
+    const verifiedCourseId = meta?.course_id;
+    const verifiedUserId = meta?.user_id;
 
-    if (verifiedCourseId) {
-      // Check if already enrolled
-      const { data: existingEnrollment } = await supabaseAdmin
+    // Validate that payment metadata exists
+    if (!verifiedCourseId) {
+      logStep("SECURITY: Missing course_id in payment metadata");
+      return new Response(JSON.stringify({ 
+        verified: true, 
+        enrolled: false,
+        status: "successful",
+        message: "Payment verified but course enrollment failed - missing payment metadata" 
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      });
+    }
+
+    // SECURITY: Verify the authenticated user matches the payment owner
+    if (verifiedUserId && verifiedUserId !== user.id) {
+      logStep("SECURITY: User mismatch", { paymentUserId: verifiedUserId, authUserId: user.id });
+      return new Response(JSON.stringify({ 
+        verified: false,
+        status: "unauthorized",
+        message: "This payment belongs to a different user" 
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 403,
+      });
+    }
+
+    // Use authenticated user's ID for enrollment (fallback if metadata missing)
+    const enrollUserId = verifiedUserId || user.id;
+
+    // Check if already enrolled
+    const { data: existingEnrollment } = await supabaseAdmin
+      .from("enrollments")
+      .select("id")
+      .eq("course_id", verifiedCourseId)
+      .eq("student_id", enrollUserId)
+      .maybeSingle();
+
+    if (!existingEnrollment) {
+      const { error: enrollError } = await supabaseAdmin
         .from("enrollments")
-        .select("id")
-        .eq("course_id", verifiedCourseId)
-        .eq("student_id", verifiedUserId)
-        .maybeSingle();
+        .insert({
+          course_id: verifiedCourseId,
+          student_id: enrollUserId,
+        });
 
-      if (!existingEnrollment) {
-        const { error: enrollError } = await supabaseAdmin
-          .from("enrollments")
-          .insert({
-            course_id: verifiedCourseId,
-            student_id: verifiedUserId,
-          });
-
-        if (enrollError && !enrollError.message.includes("duplicate")) {
-          logStep("Enrollment error", { error: enrollError.message });
-        } else {
-          logStep("Enrollment created", { courseId: verifiedCourseId, userId: verifiedUserId });
-        }
+      if (enrollError && !enrollError.message.includes("duplicate")) {
+        logStep("Enrollment error", { error: enrollError.message });
+      } else {
+        logStep("Enrollment created", { courseId: verifiedCourseId, userId: enrollUserId });
       }
     }
 
