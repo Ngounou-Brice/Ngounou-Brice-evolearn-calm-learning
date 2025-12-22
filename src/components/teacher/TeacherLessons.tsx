@@ -167,8 +167,46 @@ export const TeacherLessons = () => {
     setLessons(data || []);
   };
 
+  // File validation constants
+  const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/ogg', 'video/quicktime'];
+  const ALLOWED_PDF_TYPES = ['application/pdf'];
+  const MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB
+  const MAX_PDF_SIZE = 50 * 1024 * 1024; // 50MB
+
+  const validateFile = (file: File, type: "video" | "pdf"): string | null => {
+    const allowedTypes = type === "video" ? ALLOWED_VIDEO_TYPES : ALLOWED_PDF_TYPES;
+    const maxSize = type === "video" ? MAX_VIDEO_SIZE : MAX_PDF_SIZE;
+    const maxSizeLabel = type === "video" ? "500MB" : "50MB";
+
+    // Validate MIME type
+    if (!allowedTypes.includes(file.type)) {
+      return `Invalid file type. Allowed types: ${type === "video" ? "MP4, WebM, OGG" : "PDF"}`;
+    }
+
+    // Validate file size
+    if (file.size > maxSize) {
+      return `File too large. Maximum size: ${maxSizeLabel}`;
+    }
+
+    // Validate file extension matches MIME type
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    const validExtensions = type === "video" ? ['mp4', 'webm', 'ogg', 'mov'] : ['pdf'];
+    if (!ext || !validExtensions.includes(ext)) {
+      return `Invalid file extension. Allowed: ${validExtensions.join(", ")}`;
+    }
+
+    return null; // Valid
+  };
+
   const uploadFile = async (file: File, type: "video" | "pdf"): Promise<string | null> => {
-    const fileExt = file.name.split(".").pop();
+    // Validate file before upload
+    const validationError = validateFile(file, type);
+    if (validationError) {
+      toast.error(validationError);
+      return null;
+    }
+
+    const fileExt = file.name.split(".").pop()?.toLowerCase();
     const fileName = `${selectedCourse}/${Date.now()}-${type}.${fileExt}`;
 
     const { error: uploadError } = await supabase.storage
