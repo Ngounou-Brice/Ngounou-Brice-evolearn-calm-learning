@@ -1,13 +1,16 @@
 import { useState, useEffect } from 'react';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { CourseCard } from '@/components/CourseCard';
+import { AuthAwareNav } from '@/components/AuthAwareNav';
+import { GlobalSearch } from '@/components/GlobalSearch';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Search, Filter, BookOpen, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Search, BookOpen, X, Menu } from 'lucide-react';
+import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 
 interface Course {
   id: string;
@@ -18,11 +21,6 @@ interface Course {
   price: number | null;
   is_free: boolean | null;
   teacher_id: string;
-}
-
-interface EnrollmentCount {
-  course_id: string;
-  count: number;
 }
 
 const CATEGORIES = [
@@ -41,14 +39,16 @@ const CATEGORIES = [
 ];
 
 export default function CourseCatalog() {
+  const [searchParams] = useSearchParams();
   const [courses, setCourses] = useState<Course[]>([]);
   const [filteredCourses, setFilteredCourses] = useState<Course[]>([]);
   const [enrollments, setEnrollments] = useState<string[]>([]);
   const [enrollmentCounts, setEnrollmentCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   useEffect(() => {
     fetchCourses();
@@ -141,41 +141,93 @@ export default function CourseCatalog() {
 
   const hasActiveFilters = searchQuery || selectedCategory !== 'All Categories' || priceFilter !== 'all';
 
+  const FilterControls = () => (
+    <>
+      {/* Category Filter */}
+      <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+        <SelectTrigger className="w-full">
+          <SelectValue placeholder="Category" />
+        </SelectTrigger>
+        <SelectContent>
+          {CATEGORIES.map((category) => (
+            <SelectItem key={category} value={category}>
+              {category}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      {/* Price Filter */}
+      <div className="flex gap-2">
+        <Button
+          variant={priceFilter === 'all' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setPriceFilter('all')}
+          className="flex-1"
+        >
+          All
+        </Button>
+        <Button
+          variant={priceFilter === 'free' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setPriceFilter('free')}
+          className="flex-1"
+        >
+          Free
+        </Button>
+        <Button
+          variant={priceFilter === 'paid' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setPriceFilter('paid')}
+          className="flex-1"
+        >
+          Paid
+        </Button>
+      </div>
+
+      {/* Clear Filters */}
+      {hasActiveFilters && (
+        <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1 w-full">
+          <X className="h-4 w-4" />
+          Clear filters
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="border-b bg-card">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
+      <header className="border-b bg-card sticky top-0 z-50">
+        <div className="container mx-auto px-4 py-3 md:py-4 flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-2 flex-shrink-0">
             <BookOpen className="h-6 w-6 text-primary" />
-            <span className="text-xl font-bold">LMS</span>
+            <span className="text-xl font-bold hidden sm:inline">Evolearn</span>
           </Link>
-          <nav className="flex items-center gap-4">
-            <Link to="/auth">
-              <Button variant="ghost">Sign In</Button>
-            </Link>
-            <Link to="/auth">
-              <Button>Get Started</Button>
-            </Link>
-          </nav>
+          
+          <div className="hidden md:block flex-1 max-w-md">
+            <GlobalSearch className="w-full" />
+          </div>
+          
+          <AuthAwareNav />
         </div>
       </header>
 
       {/* Hero Section */}
-      <section className="bg-gradient-to-b from-primary/5 to-background py-12">
+      <section className="bg-gradient-to-b from-primary/5 to-background py-8 md:py-12">
         <div className="container mx-auto px-4 text-center">
-          <h1 className="text-4xl font-bold mb-4">Explore Our Course Catalog</h1>
-          <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
+          <h1 className="text-2xl md:text-4xl font-bold mb-3 md:mb-4">Explore Our Course Catalog</h1>
+          <p className="text-muted-foreground text-sm md:text-lg max-w-2xl mx-auto">
             Discover a wide range of courses taught by expert instructors. Start your learning journey today.
           </p>
         </div>
       </section>
 
       {/* Filters */}
-      <section className="container mx-auto px-4 py-8">
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
-          {/* Search */}
-          <div className="relative flex-1">
+      <section className="container mx-auto px-4 py-6 md:py-8">
+        <div className="flex flex-col gap-4 mb-6">
+          {/* Search - Always visible */}
+          <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search courses..."
@@ -185,52 +237,76 @@ export default function CourseCatalog() {
             />
           </div>
 
-          {/* Category Filter */}
-          <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-            <SelectTrigger className="w-full md:w-[200px]">
-              <SelectValue placeholder="Category" />
-            </SelectTrigger>
-            <SelectContent>
-              {CATEGORIES.map((category) => (
-                <SelectItem key={category} value={category}>
-                  {category}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* Desktop filters */}
+          <div className="hidden md:flex gap-4 items-center">
+            <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+              <SelectTrigger className="w-[200px]">
+                <SelectValue placeholder="Category" />
+              </SelectTrigger>
+              <SelectContent>
+                {CATEGORIES.map((category) => (
+                  <SelectItem key={category} value={category}>
+                    {category}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-          {/* Price Filter */}
-          <div className="flex gap-2">
-            <Button
-              variant={priceFilter === 'all' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setPriceFilter('all')}
-            >
-              All
-            </Button>
-            <Button
-              variant={priceFilter === 'free' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setPriceFilter('free')}
-            >
-              Free
-            </Button>
-            <Button
-              variant={priceFilter === 'paid' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setPriceFilter('paid')}
-            >
-              Paid
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant={priceFilter === 'all' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setPriceFilter('all')}
+              >
+                All
+              </Button>
+              <Button
+                variant={priceFilter === 'free' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setPriceFilter('free')}
+              >
+                Free
+              </Button>
+              <Button
+                variant={priceFilter === 'paid' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setPriceFilter('paid')}
+              >
+                Paid
+              </Button>
+            </div>
+
+            {hasActiveFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1">
+                <X className="h-4 w-4" />
+                Clear
+              </Button>
+            )}
           </div>
 
-          {/* Clear Filters */}
-          {hasActiveFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1">
-              <X className="h-4 w-4" />
-              Clear
-            </Button>
-          )}
+          {/* Mobile filters button */}
+          <div className="md:hidden">
+            <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+              <SheetTrigger asChild>
+                <Button variant="outline" className="w-full gap-2">
+                  <Menu className="h-4 w-4" />
+                  Filters
+                  {hasActiveFilters && (
+                    <Badge variant="secondary" className="ml-1">Active</Badge>
+                  )}
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="bottom" className="h-auto">
+                <div className="space-y-4 py-4">
+                  <h3 className="font-semibold text-lg">Filter Courses</h3>
+                  <FilterControls />
+                  <Button className="w-full" onClick={() => setMobileFiltersOpen(false)}>
+                    Apply Filters
+                  </Button>
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
         </div>
 
         {/* Active Filters Display */}
@@ -259,14 +335,14 @@ export default function CourseCatalog() {
 
         {/* Results Count */}
         <div className="flex items-center justify-between mb-6">
-          <p className="text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             {loading ? 'Loading...' : `${filteredCourses.length} course${filteredCourses.length !== 1 ? 's' : ''} found`}
           </p>
         </div>
 
         {/* Course Grid */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
             {[...Array(8)].map((_, i) => (
               <div key={i} className="space-y-3">
                 <Skeleton className="aspect-video w-full" />
@@ -276,7 +352,7 @@ export default function CourseCatalog() {
             ))}
           </div>
         ) : filteredCourses.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
             {filteredCourses.map((course) => (
               <CourseCard
                 key={course.id}
@@ -287,10 +363,10 @@ export default function CourseCatalog() {
             ))}
           </div>
         ) : (
-          <div className="text-center py-16">
-            <BookOpen className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-xl font-semibold mb-2">No courses found</h3>
-            <p className="text-muted-foreground mb-4">
+          <div className="text-center py-12 md:py-16">
+            <BookOpen className="h-12 w-12 md:h-16 md:w-16 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg md:text-xl font-semibold mb-2">No courses found</h3>
+            <p className="text-muted-foreground mb-4 text-sm md:text-base">
               Try adjusting your filters or search query
             </p>
             <Button variant="outline" onClick={clearFilters}>
